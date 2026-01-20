@@ -31,15 +31,44 @@ def init_db():
     if "sub_category" not in columns:
         c.execute("ALTER TABLE expenses ADD COLUMN sub_category TEXT")
 
-    # Budgets table
-    c.execute('''
-        CREATE TABLE IF NOT EXISTS budgets (
-            year INTEGER NOT NULL,
-            quarter INTEGER NOT NULL,
-            amount REAL NOT NULL,
-            PRIMARY KEY (year, quarter)
-        )
-    ''')
+    # Check budgets table schema
+    c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='budgets'")
+    table_exists = c.fetchone()
+
+    if table_exists:
+        c.execute("PRAGMA table_info(budgets)")
+        budget_columns = [info[1] for info in c.fetchall()]
+
+        if "category" not in budget_columns:
+            # Migration needed
+            print("Migrating budgets table to include category...")
+            c.execute("ALTER TABLE budgets RENAME TO budgets_old")
+            c.execute('''
+                CREATE TABLE budgets (
+                    year INTEGER NOT NULL,
+                    quarter INTEGER NOT NULL,
+                    category TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    PRIMARY KEY (year, quarter, category)
+                )
+            ''')
+            # Copy old data with default category 'Uncategorized'
+            c.execute('''
+                INSERT INTO budgets (year, quarter, category, amount)
+                SELECT year, quarter, 'Uncategorized', amount FROM budgets_old
+            ''')
+            c.execute("DROP TABLE budgets_old")
+    else:
+        # Create new table
+        c.execute('''
+            CREATE TABLE budgets (
+                year INTEGER NOT NULL,
+                quarter INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                amount REAL NOT NULL,
+                PRIMARY KEY (year, quarter, category)
+            )
+        ''')
     conn.commit()
     conn.close()
 
@@ -90,25 +119,33 @@ def delete_expense(id):
     conn.commit()
     conn.close()
 
-def set_budget(year, quarter, amount):
+def set_budget(year, quarter, category, amount):
     conn = get_connection()
     c = conn.cursor()
-    c.execute('INSERT OR REPLACE INTO budgets (year, quarter, amount) VALUES (?, ?, ?)',
-              (year, quarter, amount))
+    c.execute('INSERT OR REPLACE INTO budgets (year, quarter, category, amount) VALUES (?, ?, ?, ?)',
+              (year, quarter, category, amount))
     conn.commit()
     conn.close()
 
-def delete_budget(year, quarter):
+def delete_budget(year, quarter, category):
     conn = get_connection()
     c = conn.cursor()
-    c.execute('DELETE FROM budgets WHERE year = ? AND quarter = ?', (year, quarter))
+    c.execute('DELETE FROM budgets WHERE year = ? AND quarter = ? AND category = ?', (year, quarter, category))
     conn.commit()
     conn.close()
 
-def get_budget(year, quarter):
+def get_budget(year, quarter, category):
     conn = get_connection()
     c = conn.cursor()
-    c.execute('SELECT amount FROM budgets WHERE year = ? AND quarter = ?', (year, quarter))
+    c.execute('SELECT amount FROM budgets WHERE year = ? AND quarter = ? AND category = ?', (year, quarter, category))
     row = c.fetchone()
     conn.close()
     return row['amount'] if row else 0.0
+
+def get_budgets(year, quarter):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute('SELECT category, amount FROM budgets WHERE year = ? AND quarter = ?', (year, quarter))
+    rows = c.fetchall()
+    conn.close()
+    return {row['category']: row['amount'] for row in rows}

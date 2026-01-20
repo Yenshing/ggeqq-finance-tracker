@@ -117,22 +117,25 @@ elif choice == "Manage Budget":
     with col2:
         quarter = st.selectbox("Quarter", [1, 2, 3, 4])
         
-    current_budget = db.get_budget(year, quarter)
-    st.info(f"Current Budget for {year} Q{quarter}: ${current_budget:,.2f}")
+    # Add Category Selection
+    budget_category = st.selectbox("Budget Category", logic.CATEGORY_ORDER, key="budget_cat")
+
+    current_budget = db.get_budget(year, quarter, budget_category)
+    st.info(f"Current Budget for {year} Q{quarter} ({budget_category}): ${current_budget:,.2f}")
     
     new_budget = st.number_input("Set New Budget", min_value=0.0, step=100.0, value=current_budget)
     
     b_col1, b_col2 = st.columns(2)
     with b_col1:
         if st.button("Update Budget"):
-            db.set_budget(year, quarter, new_budget)
-            st.success(f"Budget updated for {year} Q{quarter}")
+            db.set_budget(year, quarter, budget_category, new_budget)
+            st.success(f"Budget updated for {year} Q{quarter} - {budget_category}")
             st.rerun()
 
     with b_col2:
         if current_budget > 0:
             if st.button("Delete Budget", type="primary"):
-                db.delete_budget(year, quarter)
+                db.delete_budget(year, quarter, budget_category)
                 st.success("Budget deleted!")
                 st.rerun()
 
@@ -150,28 +153,38 @@ elif choice == "View Reports":
     with tab1:
         st.subheader(f"Quarterly Detail - {year} Q{quarter}")
         
-        # Get Data
-        df, excel_file = logic.generate_quarterly_report(year, quarter)
+        # Budget Summary
+        st.markdown("### Budget vs Actual")
+        df_summary = logic.generate_budget_summary(year, quarter)
         
-        # Calculate totals
-        if not df.empty:
-            total_spent = df["Amount"].sum()
+        # Calculate totals from summary
+        total_budget = 0.0
+        total_spent = 0.0
+        
+        if not df_summary.empty:
+            total_budget = df_summary["Budget"].sum()
+            total_spent = df_summary["Actual"].sum()
+
+            st.dataframe(df_summary, use_container_width=True)
         else:
-            total_spent = 0.0
-            
-        budget = db.get_budget(year, quarter)
-        
+            st.info("No budget or expense data for this quarter.")
+
         # Metrics
         m1, m2, m3 = st.columns(3)
         m1.metric("Total Spent", f"${total_spent:,.2f}")
-        m2.metric("Budget", f"${budget:,.2f}")
-        delta = budget - total_spent
+        m2.metric("Total Budget", f"${total_budget:,.2f}")
+        delta = total_budget - total_spent
         m3.metric("Remaining", f"${delta:,.2f}", delta_color="normal")
         
-        # Warning
-        if budget > 0 and total_spent > budget:
-            st.error(f"⚠️ Warning: Budget exceeded! Spent: ${total_spent:,.2f} / Budget: ${budget:,.2f}")
-            
+        if total_budget > 0 and total_spent > total_budget:
+             st.error(f"⚠️ Warning: Total Budget exceeded! Spent: ${total_spent:,.2f} / Budget: ${total_budget:,.2f}")
+
+        st.markdown("---")
+        st.markdown("### Detailed Expenses")
+
+        # Get Data (Detailed)
+        df, excel_file = logic.generate_quarterly_report(year, quarter)
+
         st.dataframe(df, use_container_width=True)
         
         st.download_button(
