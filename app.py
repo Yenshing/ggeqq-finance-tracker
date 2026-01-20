@@ -16,22 +16,26 @@ choice = st.sidebar.selectbox("Menu", menu)
 if choice == "Add Expense":
     st.header("Add New Expense")
     
-    with st.form("expense_form"):
-        col1, col2 = st.columns(2)
-        with col1:
-            date = st.date_input("Date", datetime.date.today())
-            category = st.text_input("Category")
-        with col2:
-            amount = st.number_input("Amount", min_value=0.0, step=0.01, format="%.2f")
-            description = st.text_input("Description")
+    col1, col2 = st.columns(2)
+    with col1:
+        date = st.date_input("Date", datetime.date.today())
+        main_category = st.selectbox("Main Category", logic.CATEGORY_ORDER)
         
-        submitted = st.form_submit_button("Add Expense")
-        if submitted:
-            if category and amount > 0:
-                db.add_expense(date.isoformat(), category, description, amount)
-                st.success("Expense Added Successfully!")
-            else:
-                st.error("Please enter valid category and amount.")
+        sub_options = logic.SUB_CATEGORIES.get(main_category, [])
+        sub_category = None
+        if sub_options:
+            sub_category = st.selectbox("Sub Category", sub_options)
+
+    with col2:
+        amount = st.number_input("Amount", min_value=0.0, step=0.01, format="%.2f")
+        description = st.text_input("Description")
+
+    if st.button("Add Expense"):
+        if main_category and amount > 0:
+            db.add_expense(date.isoformat(), main_category, sub_category, description, amount)
+            st.success("Expense Added Successfully!")
+        else:
+            st.error("Please enter valid amount.")
 
 elif choice == "Manage Budget":
     st.header("Manage Quarterly Budget")

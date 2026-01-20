@@ -3,6 +3,18 @@ import io
 import db
 from datetime import date
 
+CATEGORY_ORDER = [
+    "服務費",
+    "據點營運費",
+    "個案交通費",
+    "專案管理費",
+    "開辦設施設備費"
+]
+
+SUB_CATEGORIES = {
+    "服務費": ["社工員薪資", "教保員薪資", "社工員勞健退", "教保員勞健退"]
+}
+
 def get_quarter_dates(year, quarter):
     if quarter == 1:
         return f"{year}-01-01", f"{year}-03-31"
@@ -21,19 +33,45 @@ def generate_quarterly_report(year, quarter):
     
     data = []
     for row in rows:
+        main_cat = row['main_category'] if 'main_category' in row.keys() else row['category']
+        sub_cat = row['sub_category'] if 'sub_category' in row.keys() else ""
+        if sub_cat is None:
+            sub_cat = ""
+
         data.append({
             "Date": row['date'],
-            "Category": row['category'],
+            "Main Category": main_cat,
+            "Sub Category": sub_cat,
             "Description": row['description'],
             "Amount": row['amount']
         })
     
     df = pd.DataFrame(data)
     
+    # Sort
+    if not df.empty:
+        main_order = {name: i for i, name in enumerate(CATEGORY_ORDER)}
+
+        def get_sort_key(row):
+            m = row["Main Category"]
+            s = row["Sub Category"]
+            m_idx = main_order.get(m, 999)
+
+            s_idx = 0
+            if m in SUB_CATEGORIES and s in SUB_CATEGORIES[m]:
+                s_idx = SUB_CATEGORIES[m].index(s)
+            elif s:
+                s_idx = 999
+
+            return (m_idx, s_idx)
+
+        df["_sort_rank"] = df.apply(get_sort_key, axis=1)
+        df = df.sort_values("_sort_rank").drop(columns=["_sort_rank"])
+
     output = io.BytesIO()
     # If empty, create empty DF with columns
     if df.empty:
-        df = pd.DataFrame(columns=["Date", "Category", "Description", "Amount"])
+        df = pd.DataFrame(columns=["Date", "Main Category", "Sub Category", "Description", "Amount"])
 
     with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
         df.to_excel(writer, index=False, sheet_name='Expense Detail', startrow=2)
@@ -46,18 +84,19 @@ def generate_quarterly_report(year, quarter):
         
         # Format Currency
         currency_format = workbook.add_format({'num_format': '$#,##0.00'})
-        worksheet.set_column('D:D', 15, currency_format)
+        worksheet.set_column('E:E', 15, currency_format)
         
         # Add Total
         if not df.empty:
             row_idx = len(df) + 3
-            worksheet.write(row_idx, 2, 'Total', workbook.add_format({'bold': True}))
-            worksheet.write_formula(row_idx, 3, f'=SUM(D4:D{row_idx})', currency_format)
+            worksheet.write(row_idx, 3, 'Total', workbook.add_format({'bold': True}))
+            worksheet.write_formula(row_idx, 4, f'=SUM(E4:E{row_idx})', currency_format)
             
         # Adjust column widths
         worksheet.set_column('A:A', 12)
         worksheet.set_column('B:B', 20)
-        worksheet.set_column('C:C', 30)
+        worksheet.set_column('C:C', 20)
+        worksheet.set_column('D:D', 30)
 
     output.seek(0)
     return df, output
@@ -72,8 +111,15 @@ def generate_annual_report(year):
         # Determine quarter from date
         d = date.fromisoformat(row['date'])
         q = (d.month - 1) // 3 + 1
+
+        main_cat = row['main_category'] if 'main_category' in row.keys() else row['category']
+        sub_cat = row['sub_category'] if 'sub_category' in row.keys() else ""
+        if sub_cat is None:
+            sub_cat = ""
+
         data.append({
-            "Category": row['category'],
+            "Main Category": main_cat,
+            "Sub Category": sub_cat,
             "Quarter": f"Q{q}",
             "Amount": row['amount']
         })
@@ -81,10 +127,10 @@ def generate_annual_report(year):
     df_raw = pd.DataFrame(data)
     
     if df_raw.empty:
-         df_summary = pd.DataFrame(columns=["Category", "Q1", "Q2", "Q3", "Q4", "Total"])
+         df_summary = pd.DataFrame(columns=["Main Category", "Sub Category", "Q1", "Q2", "Q3", "Q4", "Total"])
     else:
         # Pivot
-        df_summary = df_raw.pivot_table(index="Category", columns="Quarter", values="Amount", aggfunc="sum", fill_value=0)
+        df_summary = df_raw.pivot_table(index=["Main Category", "Sub Category"], columns="Quarter", values="Amount", aggfunc="sum", fill_value=0)
         # Ensure all quarters exist
         for q in ["Q1", "Q2", "Q3", "Q4"]:
             if q not in df_summary.columns:
@@ -96,8 +142,26 @@ def generate_annual_report(year):
         # Add Total column
         df_summary["Total"] = df_summary.sum(axis=1)
         
-        # Reset index to make Category a column
+        # Reset index
         df_summary.reset_index(inplace=True)
+
+        # Sort
+        main_order = {name: i for i, name in enumerate(CATEGORY_ORDER)}
+        def get_sort_key(row):
+            m = row["Main Category"]
+            s = row["Sub Category"]
+            m_idx = main_order.get(m, 999)
+
+            s_idx = 0
+            if m in SUB_CATEGORIES and s in SUB_CATEGORIES[m]:
+                s_idx = SUB_CATEGORIES[m].index(s)
+            elif s:
+                s_idx = 999
+
+            return (m_idx, s_idx)
+
+        df_summary["_sort_rank"] = df_summary.apply(get_sort_key, axis=1)
+        df_summary = df_summary.sort_values("_sort_rank").drop(columns=["_sort_rank"])
 
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
@@ -111,18 +175,19 @@ def generate_annual_report(year):
         
         # Format Currency
         currency_format = workbook.add_format({'num_format': '$#,##0.00'})
-        worksheet.set_column('B:F', 15, currency_format)
+        worksheet.set_column('C:G', 15, currency_format)
         
         # Add Grand Total Row
         if not df_summary.empty:
             row_idx = len(df_summary) + 3
             worksheet.write(row_idx, 0, 'Grand Total', workbook.add_format({'bold': True}))
             for col_idx, col_name in enumerate(["Q1", "Q2", "Q3", "Q4", "Total"]):
-                col_letter = chr(ord('B') + col_idx) # B, C, D, E, F
-                worksheet.write_formula(row_idx, 1 + col_idx, f'=SUM({col_letter}4:{col_letter}{row_idx})', currency_format)
+                col_letter = chr(ord('C') + col_idx) # C, D, E, F, G
+                worksheet.write_formula(row_idx, 2 + col_idx, f'=SUM({col_letter}4:{col_letter}{row_idx})', currency_format)
 
         # Adjust column widths
         worksheet.set_column('A:A', 20)
+        worksheet.set_column('B:B', 20)
 
     output.seek(0)
     return df_summary, output

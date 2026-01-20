@@ -19,8 +19,8 @@ class TestExpenseTracker(unittest.TestCase):
             os.remove("test_expenses.db")
 
     def test_add_and_get_expenses(self):
-        db.add_expense("2025-01-15", "Food", "Lunch", 20.50)
-        db.add_expense("2025-01-20", "Transport", "Taxi", 15.00)
+        db.add_expense("2025-01-15", "Food", None, "Lunch", 20.50)
+        db.add_expense("2025-01-20", "Transport", None, "Taxi", 15.00)
         
         rows = db.get_expenses_by_range("2025-01-01", "2025-01-31")
         self.assertEqual(len(rows), 2)
@@ -36,13 +36,13 @@ class TestExpenseTracker(unittest.TestCase):
         self.assertEqual(budget, 0.0)
 
     def test_excel_generation_quarterly(self):
-        db.add_expense("2025-02-15", "Office", "Paper", 50.00)
+        db.add_expense("2025-02-15", "Office", None, "Paper", 50.00)
         
         df, excel_bytes = logic.generate_quarterly_report(2025, 1)
         
         # Check DataFrame
         self.assertEqual(len(df), 1)
-        self.assertEqual(df.iloc[0]['Category'], "Office")
+        self.assertEqual(df.iloc[0]['Main Category'], "Office")
         
         # Check Excel Bytes
         self.assertTrue(excel_bytes.getbuffer().nbytes > 0)
@@ -52,11 +52,11 @@ class TestExpenseTracker(unittest.TestCase):
         # Title is at row 0, Empty at row 1, Headers at row 2.
         df_read = pd.read_excel(excel_bytes, sheet_name='Expense Detail', header=2)
         self.assertIn("Date", df_read.columns)
-        self.assertIn("Office", df_read["Category"].values)
+        self.assertIn("Office", df_read["Main Category"].values)
 
     def test_excel_generation_annual(self):
-        db.add_expense("2025-01-10", "Rent", "Jan Rent", 1000.0)
-        db.add_expense("2025-04-10", "Rent", "Apr Rent", 1000.0)
+        db.add_expense("2025-01-10", "Rent", None, "Jan Rent", 1000.0)
+        db.add_expense("2025-04-10", "Rent", None, "Apr Rent", 1000.0)
         
         df, excel_bytes = logic.generate_annual_report(2025)
         
@@ -70,8 +70,8 @@ class TestExpenseTracker(unittest.TestCase):
         
         excel_bytes.seek(0)
         df_read = pd.read_excel(excel_bytes, sheet_name='Annual Summary', header=2)
-        self.assertIn("Category", df_read.columns)
-        self.assertIn("Rent", df_read["Category"].values)
+        self.assertIn("Main Category", df_read.columns)
+        self.assertIn("Rent", df_read["Main Category"].values)
 
 if __name__ == '__main__':
     unittest.main()
