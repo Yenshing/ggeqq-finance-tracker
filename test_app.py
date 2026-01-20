@@ -73,5 +73,33 @@ class TestExpenseTracker(unittest.TestCase):
         self.assertIn("Main Category", df_read.columns)
         self.assertIn("Rent", df_read["Main Category"].values)
 
+    def test_update_and_delete_expense(self):
+        # Create
+        db.add_expense("2025-05-01", "Service", "Fee", "Test Exp", 100.0)
+        rows = db.get_expenses_by_range("2025-05-01", "2025-05-01")
+        self.assertEqual(len(rows), 1)
+        exp_id = rows[0]['id']
+
+        # Update
+        db.update_expense(exp_id, "2025-05-02", "Service", "Fee", "Updated Exp", 200.0)
+        rows = db.get_expenses_by_range("2025-05-01", "2025-05-02")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['amount'], 200.0)
+        self.assertEqual(rows[0]['description'], "Updated Exp")
+
+        # Delete
+        db.delete_expense(exp_id)
+        rows = db.get_expenses_by_range("2025-05-01", "2025-05-02")
+        self.assertEqual(len(rows), 0)
+
+    def test_delete_budget(self):
+        db.set_budget(2025, 4, 5000.0)
+        val = db.get_budget(2025, 4)
+        self.assertEqual(val, 5000.0)
+
+        db.delete_budget(2025, 4)
+        val = db.get_budget(2025, 4)
+        self.assertEqual(val, 0.0)
+
 if __name__ == '__main__':
     unittest.main()

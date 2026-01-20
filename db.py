@@ -66,11 +66,42 @@ def get_expenses_by_range(start_date, end_date):
     conn.close()
     return rows
 
+def update_expense(id, date, main_category, sub_category, description, amount):
+    conn = get_connection()
+    c = conn.cursor()
+
+    # Backward compatibility for category field
+    category = main_category
+    if sub_category:
+        category = f"{main_category} - {sub_category}"
+
+    c.execute('''
+        UPDATE expenses
+        SET date = ?, category = ?, main_category = ?, sub_category = ?, description = ?, amount = ?
+        WHERE id = ?
+    ''', (date, category, main_category, sub_category, description, amount, id))
+    conn.commit()
+    conn.close()
+
+def delete_expense(id):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute('DELETE FROM expenses WHERE id = ?', (id,))
+    conn.commit()
+    conn.close()
+
 def set_budget(year, quarter, amount):
     conn = get_connection()
     c = conn.cursor()
     c.execute('INSERT OR REPLACE INTO budgets (year, quarter, amount) VALUES (?, ?, ?)',
               (year, quarter, amount))
+    conn.commit()
+    conn.close()
+
+def delete_budget(year, quarter):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute('DELETE FROM budgets WHERE year = ? AND quarter = ?', (year, quarter))
     conn.commit()
     conn.close()
 

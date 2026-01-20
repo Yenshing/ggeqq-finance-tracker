@@ -10,32 +10,103 @@ db.init_db()
 
 st.title("Expense Tracking System")
 
-menu = ["Add Expense", "Manage Budget", "View Reports"]
+menu = ["Manage Expenses", "Manage Budget", "View Reports"]
 choice = st.sidebar.selectbox("Menu", menu)
 
-if choice == "Add Expense":
-    st.header("Add New Expense")
+if choice == "Manage Expenses":
+    st.header("Manage Expenses")
     
-    col1, col2 = st.columns(2)
-    with col1:
-        date = st.date_input("Date", datetime.date.today())
-        main_category = st.selectbox("Main Category", logic.CATEGORY_ORDER)
+    tab1, tab2 = st.tabs(["Add Expense", "Edit/Delete Expense"])
+
+    with tab1:
+        st.subheader("Add New Expense")
+        col1, col2 = st.columns(2)
+        with col1:
+            date = st.date_input("Date", datetime.date.today(), key="add_date")
+            main_category = st.selectbox("Main Category", logic.CATEGORY_ORDER, key="add_main")
+
+            sub_options = logic.SUB_CATEGORIES.get(main_category, [])
+            sub_category = None
+            if sub_options:
+                sub_category = st.selectbox("Sub Category", sub_options, key="add_sub")
+
+        with col2:
+            amount = st.number_input("Amount", min_value=0.0, step=0.01, format="%.2f", key="add_amount")
+            description = st.text_input("Description", key="add_desc")
         
-        sub_options = logic.SUB_CATEGORIES.get(main_category, [])
-        sub_category = None
-        if sub_options:
-            sub_category = st.selectbox("Sub Category", sub_options)
+        if st.button("Add Expense", key="add_btn"):
+            if main_category and amount > 0:
+                db.add_expense(date.isoformat(), main_category, sub_category, description, amount)
+                st.success("Expense Added Successfully!")
+            else:
+                st.error("Please enter valid amount.")
 
-    with col2:
-        amount = st.number_input("Amount", min_value=0.0, step=0.01, format="%.2f")
-        description = st.text_input("Description")
+    with tab2:
+        st.subheader("Edit or Delete Existing Expense")
 
-    if st.button("Add Expense"):
-        if main_category and amount > 0:
-            db.add_expense(date.isoformat(), main_category, sub_category, description, amount)
-            st.success("Expense Added Successfully!")
+        # Filter
+        f_col1, f_col2 = st.columns(2)
+        with f_col1:
+            start_date = st.date_input("Start Date", datetime.date.today().replace(day=1), key="filter_start")
+        with f_col2:
+            end_date = st.date_input("End Date", datetime.date.today(), key="filter_end")
+
+        rows = db.get_expenses_by_range(start_date.isoformat(), end_date.isoformat())
+
+        if rows:
+            # Create a list for the selectbox
+            # Option format: "ID | Date | Category | Amount"
+            options = {f"{row['id']} | {row['date']} | {row['category']} | ${row['amount']:.2f}": row for row in rows}
+            selected_option = st.selectbox("Select Expense to Edit/Delete", list(options.keys()), key="select_edit")
+
+            if selected_option:
+                selected_row = options[selected_option]
+                st.markdown("---")
+                st.write(f"**Selected Expense ID:** {selected_row['id']}")
+
+                # Edit Form
+                e_col1, e_col2 = st.columns(2)
+                with e_col1:
+                    edit_date = st.date_input("Date", datetime.date.fromisoformat(selected_row['date']), key="edit_date")
+
+                    # Set default index for main category
+                    curr_main = selected_row['main_category'] if selected_row['main_category'] else logic.CATEGORY_ORDER[0]
+                    try:
+                        main_idx = logic.CATEGORY_ORDER.index(curr_main)
+                    except ValueError:
+                        main_idx = 0
+
+                    edit_main = st.selectbox("Main Category", logic.CATEGORY_ORDER, index=main_idx, key="edit_main")
+
+                    sub_options = logic.SUB_CATEGORIES.get(edit_main, [])
+                    edit_sub = None
+                    if sub_options:
+                        # Try to find current sub category index
+                        curr_sub = selected_row['sub_category']
+                        try:
+                            sub_idx = sub_options.index(curr_sub)
+                        except ValueError:
+                            sub_idx = 0
+                        edit_sub = st.selectbox("Sub Category", sub_options, index=sub_idx, key="edit_sub")
+
+                with e_col2:
+                    edit_amount = st.number_input("Amount", min_value=0.0, step=0.01, value=float(selected_row['amount']), format="%.2f", key="edit_amount")
+                    edit_desc = st.text_input("Description", value=selected_row['description'] if selected_row['description'] else "", key="edit_desc")
+
+                col_up, col_del = st.columns(2)
+                with col_up:
+                    if st.button("Update Expense", key="update_btn"):
+                        db.update_expense(selected_row['id'], edit_date.isoformat(), edit_main, edit_sub, edit_desc, edit_amount)
+                        st.success("Expense Updated!")
+                        st.rerun()
+
+                with col_del:
+                    if st.button("Delete Expense", type="primary", key="delete_btn"):
+                        db.delete_expense(selected_row['id'])
+                        st.success("Expense Deleted!")
+                        st.rerun()
         else:
-            st.error("Please enter valid amount.")
+            st.info("No expenses found in this date range.")
 
 elif choice == "Manage Budget":
     st.header("Manage Quarterly Budget")
@@ -51,9 +122,19 @@ elif choice == "Manage Budget":
     
     new_budget = st.number_input("Set New Budget", min_value=0.0, step=100.0, value=current_budget)
     
-    if st.button("Update Budget"):
-        db.set_budget(year, quarter, new_budget)
-        st.success(f"Budget updated for {year} Q{quarter}")
+    b_col1, b_col2 = st.columns(2)
+    with b_col1:
+        if st.button("Update Budget"):
+            db.set_budget(year, quarter, new_budget)
+            st.success(f"Budget updated for {year} Q{quarter}")
+            st.rerun()
+
+    with b_col2:
+        if current_budget > 0:
+            if st.button("Delete Budget", type="primary"):
+                db.delete_budget(year, quarter)
+                st.success("Budget deleted!")
+                st.rerun()
 
 elif choice == "View Reports":
     st.header("Reports")
