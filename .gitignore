@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+expenses.db
+test_expenses.db
+*.xlsx
+.DS_Store
+ggeqqvenv/
