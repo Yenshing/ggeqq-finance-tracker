@@ -20,6 +20,17 @@ def init_db():
             amount REAL NOT NULL
         )
     ''')
+
+    # Check for new columns and add them if missing
+    c.execute("PRAGMA table_info(expenses)")
+    columns = [info[1] for info in c.fetchall()]
+
+    if "main_category" not in columns:
+        c.execute("ALTER TABLE expenses ADD COLUMN main_category TEXT")
+
+    if "sub_category" not in columns:
+        c.execute("ALTER TABLE expenses ADD COLUMN sub_category TEXT")
+
     # Budgets table
     c.execute('''
         CREATE TABLE IF NOT EXISTS budgets (
@@ -32,11 +43,18 @@ def init_db():
     conn.commit()
     conn.close()
 
-def add_expense(date, category, description, amount):
+def add_expense(date, main_category, sub_category, description, amount):
     conn = get_connection()
     c = conn.cursor()
-    c.execute('INSERT INTO expenses (date, category, description, amount) VALUES (?, ?, ?, ?)',
-              (date, category, description, amount))
+
+    # Backward compatibility for category field
+    category = main_category
+    if sub_category:
+        category = f"{main_category} - {sub_category}"
+
+    c.execute('''INSERT INTO expenses (date, category, main_category, sub_category, description, amount)
+                 VALUES (?, ?, ?, ?, ?, ?)''',
+              (date, category, main_category, sub_category, description, amount))
     conn.commit()
     conn.close()
 
