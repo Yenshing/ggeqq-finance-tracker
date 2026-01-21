@@ -191,3 +191,51 @@ def generate_annual_report(year):
 
     output.seek(0)
     return df_summary, output
+
+def generate_budget_summary(year, quarter):
+    # Get all budgets
+    budgets = db.get_budgets(year, quarter)
+
+    # Get all expenses
+    start_date, end_date = get_quarter_dates(year, quarter)
+    expense_rows = db.get_expenses_by_range(start_date, end_date)
+
+    # Aggregate expenses by Main Category
+    expense_totals = {}
+    for row in expense_rows:
+        main_cat = row['main_category'] if 'main_category' in row.keys() and row['main_category'] else row['category']
+        # Fallback if just category string
+        if not main_cat and row['category']:
+             parts = row['category'].split(' - ')
+             main_cat = parts[0]
+
+        if not main_cat:
+            main_cat = "Uncategorized"
+
+        expense_totals[main_cat] = expense_totals.get(main_cat, 0.0) + row['amount']
+
+    # Combine Budget and Expense
+    all_categories = set(budgets.keys()) | set(expense_totals.keys()) | set(CATEGORY_ORDER)
+
+    data = []
+
+    # Sort
+    sorted_cats = [c for c in CATEGORY_ORDER]
+    others = [c for c in all_categories if c not in sorted_cats]
+    sorted_cats.extend(sorted(others))
+
+    for cat in sorted_cats:
+        b_amt = budgets.get(cat, 0.0)
+        e_amt = expense_totals.get(cat, 0.0)
+
+        # Keep if it is a standard category or has non-zero values
+        if cat in CATEGORY_ORDER or b_amt != 0 or e_amt != 0:
+            data.append({
+                "Category": cat,
+                "Budget": b_amt,
+                "Actual": e_amt,
+                "Net": b_amt - e_amt
+            })
+
+    df = pd.DataFrame(data)
+    return df

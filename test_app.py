@@ -27,12 +27,13 @@ class TestExpenseTracker(unittest.TestCase):
         self.assertEqual(rows[0]['amount'], 20.50)
 
     def test_budget(self):
-        db.set_budget(2025, 1, 1000.0)
-        budget = db.get_budget(2025, 1)
+        cat = "服務費"
+        db.set_budget(2025, 1, cat, 1000.0)
+        budget = db.get_budget(2025, 1, cat)
         self.assertEqual(budget, 1000.0)
         
         # Test default
-        budget = db.get_budget(2025, 2)
+        budget = db.get_budget(2025, 2, cat)
         self.assertEqual(budget, 0.0)
 
     def test_excel_generation_quarterly(self):
@@ -93,13 +94,49 @@ class TestExpenseTracker(unittest.TestCase):
         self.assertEqual(len(rows), 0)
 
     def test_delete_budget(self):
-        db.set_budget(2025, 4, 5000.0)
-        val = db.get_budget(2025, 4)
+        cat = "服務費"
+        db.set_budget(2025, 4, cat, 5000.0)
+        val = db.get_budget(2025, 4, cat)
         self.assertEqual(val, 5000.0)
 
-        db.delete_budget(2025, 4)
-        val = db.get_budget(2025, 4)
+        db.delete_budget(2025, 4, cat)
+        val = db.get_budget(2025, 4, cat)
         self.assertEqual(val, 0.0)
+
+    def test_budget_summary(self):
+        cat = "服務費"
+        db.set_budget(2025, 1, cat, 1000.0)
+        db.add_expense("2025-01-15", cat, None, "Test", 200.0)
+
+        df = logic.generate_budget_summary(2025, 1)
+
+        # Check that we have rows
+        self.assertFalse(df.empty)
+
+        # Find row for the category
+        row = df[df["Category"] == cat].iloc[0]
+        self.assertEqual(row["Budget"], 1000.0)
+        self.assertEqual(row["Actual"], 200.0)
+        self.assertEqual(row["Net"], 800.0)
+
+    def test_get_budgets_by_year(self):
+        cat1 = "服務費"
+        cat2 = "據點營運費"
+        db.set_budget(2025, 1, cat1, 1000.0)
+        db.set_budget(2025, 2, cat1, 1200.0)
+        db.set_budget(2025, 1, cat2, 800.0)
+
+        budgets = db.get_budgets_by_year(2025)
+
+        self.assertEqual(len(budgets), 3)
+
+        # Check content
+        # Sort or find
+        b1 = next(b for b in budgets if b['quarter'] == 1 and b['category'] == cat1)
+        self.assertEqual(b1['amount'], 1000.0)
+
+        b2 = next(b for b in budgets if b['quarter'] == 2 and b['category'] == cat1)
+        self.assertEqual(b2['amount'], 1200.0)
 
 if __name__ == '__main__':
     unittest.main()
