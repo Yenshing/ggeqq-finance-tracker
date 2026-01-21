@@ -119,5 +119,24 @@ class TestExpenseTracker(unittest.TestCase):
         self.assertEqual(row["Actual"], 200.0)
         self.assertEqual(row["Net"], 800.0)
 
+    def test_get_budgets_by_year(self):
+        cat1 = "服務費"
+        cat2 = "據點營運費"
+        db.set_budget(2025, 1, cat1, 1000.0)
+        db.set_budget(2025, 2, cat1, 1200.0)
+        db.set_budget(2025, 1, cat2, 800.0)
+
+        budgets = db.get_budgets_by_year(2025)
+
+        self.assertEqual(len(budgets), 3)
+
+        # Check content
+        # Sort or find
+        b1 = next(b for b in budgets if b['quarter'] == 1 and b['category'] == cat1)
+        self.assertEqual(b1['amount'], 1000.0)
+
+        b2 = next(b for b in budgets if b['quarter'] == 2 and b['category'] == cat1)
+        self.assertEqual(b2['amount'], 1200.0)
+
 if __name__ == '__main__':
     unittest.main()

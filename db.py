@@ -149,3 +149,11 @@ def get_budgets(year, quarter):
     rows = c.fetchall()
     conn.close()
     return {row['category']: row['amount'] for row in rows}
+
+def get_budgets_by_year(year):
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute('SELECT quarter, category, amount FROM budgets WHERE year = ? ORDER BY quarter, category', (year,))
+    rows = c.fetchall()
+    conn.close()
+    return [{'quarter': row['quarter'], 'category': row['category'], 'amount': row['amount']} for row in rows]

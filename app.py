@@ -2,6 +2,7 @@ import streamlit as st
 import db
 import logic
 import datetime
+import pandas as pd
 
 st.set_page_config(page_title="Expense Tracker", layout="wide")
 
@@ -31,7 +32,7 @@ if choice == "Manage Expenses":
                 sub_category = st.selectbox("Sub Category", sub_options, key="add_sub")
 
         with col2:
-            amount = st.number_input("Amount", min_value=0.0, step=0.01, format="%.2f", key="add_amount")
+            amount = st.number_input("Amount", min_value=0.0, step=1.0, format="%d", key="add_amount")
             description = st.text_input("Description", key="add_desc")
         
         if st.button("Add Expense", key="add_btn"):
@@ -56,7 +57,7 @@ if choice == "Manage Expenses":
         if rows:
             # Create a list for the selectbox
             # Option format: "ID | Date | Category | Amount"
-            options = {f"{row['id']} | {row['date']} | {row['category']} | ${row['amount']:.2f}": row for row in rows}
+            options = {f"{row['id']} | {row['date']} | {row['category']} | ${row['amount']:,.0f}": row for row in rows}
             selected_option = st.selectbox("Select Expense to Edit/Delete", list(options.keys()), key="select_edit")
 
             if selected_option:
@@ -90,7 +91,7 @@ if choice == "Manage Expenses":
                         edit_sub = st.selectbox("Sub Category", sub_options, index=sub_idx, key="edit_sub")
 
                 with e_col2:
-                    edit_amount = st.number_input("Amount", min_value=0.0, step=0.01, value=float(selected_row['amount']), format="%.2f", key="edit_amount")
+                    edit_amount = st.number_input("Amount", min_value=0.0, step=1.0, value=float(selected_row['amount']), format="%d", key="edit_amount")
                     edit_desc = st.text_input("Description", value=selected_row['description'] if selected_row['description'] else "", key="edit_desc")
 
                 col_up, col_del = st.columns(2)
@@ -121,9 +122,9 @@ elif choice == "Manage Budget":
     budget_category = st.selectbox("Budget Category", logic.CATEGORY_ORDER, key="budget_cat")
 
     current_budget = db.get_budget(year, quarter, budget_category)
-    st.info(f"Current Budget for {year} Q{quarter} ({budget_category}): ${current_budget:,.2f}")
+    st.info(f"Current Budget for {year} Q{quarter} ({budget_category}): ${current_budget:,.0f}")
     
-    new_budget = st.number_input("Set New Budget", min_value=0.0, step=100.0, value=current_budget)
+    new_budget = st.number_input("Set New Budget", min_value=0.0, step=100.0, value=current_budget, format="%d")
     
     b_col1, b_col2 = st.columns(2)
     with b_col1:
@@ -138,6 +139,27 @@ elif choice == "Manage Budget":
                 db.delete_budget(year, quarter, budget_category)
                 st.success("Budget deleted!")
                 st.rerun()
+
+    st.markdown("---")
+    st.subheader(f"Annual Budget Overview - {year}")
+    annual_budgets = db.get_budgets_by_year(year)
+    if annual_budgets:
+        df_budgets = pd.DataFrame(annual_budgets)
+        # Pivot: Index=Category, Columns=Quarter, Values=Amount
+        df_pivot = df_budgets.pivot_table(index="category", columns="quarter", values="amount", aggfunc="sum", fill_value=0)
+        # Rename columns to Q1, Q2, etc.
+        df_pivot.columns = [f"Q{c}" for c in df_pivot.columns]
+        # Sort index by CATEGORY_ORDER
+        # ... logic for sorting ...
+        # Reuse logic from logic.py or simple map
+        main_order = {name: i for i, name in enumerate(logic.CATEGORY_ORDER)}
+        df_pivot["_rank"] = df_pivot.index.map(lambda x: main_order.get(x, 999))
+        df_pivot = df_pivot.sort_values("_rank").drop(columns=["_rank"])
+
+        st.dataframe(df_pivot.style.format("{:,.0f}"), use_container_width=True)
+    else:
+        st.info("No budgets set for this year.")
+
 
 elif choice == "View Reports":
     st.header("Reports")
@@ -165,19 +187,28 @@ elif choice == "View Reports":
             total_budget = df_summary["Budget"].sum()
             total_spent = df_summary["Actual"].sum()
 
-            st.dataframe(df_summary, use_container_width=True)
+            # Styling
+            def color_net(val):
+                color = 'green' if val > 0 else 'red' if val < 0 else 'black'
+                return f'color: {color}'
+
+            st.dataframe(
+                df_summary.style.format("{:,.0f}", subset=["Budget", "Actual", "Net"])
+                          .map(color_net, subset=["Net"]),
+                use_container_width=True
+            )
         else:
             st.info("No budget or expense data for this quarter.")
 
         # Metrics
         m1, m2, m3 = st.columns(3)
-        m1.metric("Total Spent", f"${total_spent:,.2f}")
-        m2.metric("Total Budget", f"${total_budget:,.2f}")
+        m1.metric("Total Spent", f"${total_spent:,.0f}")
+        m2.metric("Total Budget", f"${total_budget:,.0f}")
         delta = total_budget - total_spent
-        m3.metric("Remaining", f"${delta:,.2f}", delta_color="normal")
+        m3.metric("Remaining", f"${delta:,.0f}", delta_color="normal")
         
         if total_budget > 0 and total_spent > total_budget:
-             st.error(f"⚠️ Warning: Total Budget exceeded! Spent: ${total_spent:,.2f} / Budget: ${total_budget:,.2f}")
+             st.error(f"⚠️ Warning: Total Budget exceeded! Spent: ${total_spent:,.0f} / Budget: ${total_budget:,.0f}")
 
         st.markdown("---")
         st.markdown("### Detailed Expenses")
@@ -185,7 +216,7 @@ elif choice == "View Reports":
         # Get Data (Detailed)
         df, excel_file = logic.generate_quarterly_report(year, quarter)
 
-        st.dataframe(df, use_container_width=True)
+        st.dataframe(df.style.format("{:,.0f}", subset=["Amount"]), use_container_width=True)
         
         st.download_button(
             label="Export Quarterly Report to Excel",
@@ -199,7 +230,9 @@ elif choice == "View Reports":
         
         df_summary, excel_file_annual = logic.generate_annual_report(year)
         
-        st.dataframe(df_summary, use_container_width=True)
+        # Format columns Q1..Q4, Total
+        cols_to_format = [c for c in ["Q1", "Q2", "Q3", "Q4", "Total"] if c in df_summary.columns]
+        st.dataframe(df_summary.style.format("{:,.0f}", subset=cols_to_format), use_container_width=True)
         
         st.download_button(
             label="Export Annual Report to Excel",
