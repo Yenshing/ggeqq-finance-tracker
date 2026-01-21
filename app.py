@@ -32,7 +32,7 @@ if choice == "Manage Expenses":
                 sub_category = st.selectbox("Sub Category", sub_options, key="add_sub")
 
         with col2:
-            amount = st.number_input("Amount", min_value=0.0, step=1.0, format="%d", key="add_amount")
+            amount = st.number_input("Amount", min_value=0, step=1, format="%d", key="add_amount")
             description = st.text_input("Description", key="add_desc")
         
         if st.button("Add Expense", key="add_btn"):
@@ -91,7 +91,7 @@ if choice == "Manage Expenses":
                         edit_sub = st.selectbox("Sub Category", sub_options, index=sub_idx, key="edit_sub")
 
                 with e_col2:
-                    edit_amount = st.number_input("Amount", min_value=0.0, step=1.0, value=float(selected_row['amount']), format="%d", key="edit_amount")
+                    edit_amount = st.number_input("Amount", min_value=0, step=1, value=int(selected_row['amount']), format="%d", key="edit_amount")
                     edit_desc = st.text_input("Description", value=selected_row['description'] if selected_row['description'] else "", key="edit_desc")
 
                 col_up, col_del = st.columns(2)
@@ -124,7 +124,7 @@ elif choice == "Manage Budget":
     current_budget = db.get_budget(year, quarter, budget_category)
     st.info(f"Current Budget for {year} Q{quarter} ({budget_category}): ${current_budget:,.0f}")
     
-    new_budget = st.number_input("Set New Budget", min_value=0.0, step=100.0, value=current_budget, format="%d")
+    new_budget = st.number_input("Set New Budget", min_value=0, step=100, value=int(current_budget), format="%d")
     
     b_col1, b_col2 = st.columns(2)
     with b_col1:
